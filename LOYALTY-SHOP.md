@@ -19,7 +19,11 @@ disabled by default. Existing SRS work is included in this branch; see
 4. Enable tiers only when needed. Configure one `ID|name` per line, lowest tier
    first. IDs are organization-specific and their numeric order is not used as
    a rank. Set each product's minimum tier ID when tiers are enabled.
-5. In the product's custom fields, open **Loyalty shop**. Enable it as a reward,
+5. To manage membership centrally, choose **Shopware: select loyalty products here**
+   and search under **Loyalty products**. An empty selection means no rewards.
+   The existing default, **Shopware: reward checkbox on product**, continues to
+   use the reward checkbox in each product's custom fields instead.
+   In either Shopware mode, open **Loyalty shop** on each reward product,
    enter a positive integer coin price and select `physical` or `discount_code`.
    Use leaf variants, assigned and active in the appropriate sales channel.
    For vouchers also set a positive fallback discount value and its type. This
@@ -31,6 +35,13 @@ disabled by default. Existing SRS work is included in this branch; see
 
 The generic Shopware custom-field editor displays all fields; tier values are
 only enforced/exported when the tier switch is enabled.
+
+To configure a single sales channel, select it (not **All sales channels**).
+Click **Set sales channel value** under **Client ID** and **Client Secret**,
+enter both credentials and save. Leave the global credentials empty if other
+channels must not use them. **Use global value** restores inheritance on that
+field when saved. The same buttons apply to the assortment source and product
+selection; an overridden empty product list does not inherit the global list.
 
 ## Feed
 
@@ -87,14 +98,18 @@ bin/console loyalty:shop:refresh-feed SALES_CHANNEL_ID
 ```
 
 The outgoing Shopware product feed returns HTTP 409 in this mode, preventing a
-circular assortment synchronization. Switch back to **Shopware product selection**
-to resume the original product-custom-field and outgoing-feed workflow.
+circular assortment synchronization. Switch to either Shopware source to resume
+the outgoing feed.
 
 ### Use Shopware as the assortment source
 
 Use a separate product source for each organization's sales channel:
 
 `https://SHOP-DOMAIN/loyaltyshop/feed.ndjson?token=YOUR_RANDOM_TOKEN`
+
+Configure this URL as a Channable product source in Loyalty Engage. The next
+fetch reads the current Shopware assortment; this is a pull feed, not a push
+when the selection is saved.
 
 Treat the URL as a secret; do not embed it on a public page. Invalid/missing
 tokens or a disabled native shop return HTTP 403 with no cached feed response.
@@ -119,6 +134,13 @@ native shop during that waiting period. A reward already in the cart blocks
 checkout if no longer selected, active or assigned to that channel.
 
 ## Pages
+
+For an existing category URL (for example `/petpunten`), select the sales
+channel and choose that category under **Loyalty shop category page**. Its
+layout must contain a product listing. Only that category's listing is
+replaced: the surrounding content, URL and other category pages stay intact.
+This does not require adding a separate loyalty CMS block. Leave the category
+field empty to keep the normal listing on every category.
 
 Build administration and storefront assets using Shopware's build scripts, then
 compile the theme. In Shopping Experiences, select the **Loyalty shop** block
@@ -206,6 +228,12 @@ local `24-MB01` product available, run both native and feed-mode checks through:
 ```sh
 php tests/loyalty-feed-integration.php /path/to/shopware SALES_CHANNEL_ID
 ```
+
+To check the real admin batch-save API, private feed and both storefront URLs,
+run `node tests/channel-assortment-http.cjs SALES_CHANNEL_ID --confirm-local`
+with `SHOPWARE_QA_ORIGIN` set to the disposable test storefront and
+`SHOPWARE_QA_PASSWORD` set to its local admin password. The test restores the
+original channel settings, including inheritance, and removes its fixtures.
 
 Feed-mode checks mock voucher and reservation actions, verify both discount
 types, accept a matched physical reward and reject removed/incorrect-type SKUs.

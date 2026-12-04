@@ -1,0 +1,8 @@
+{% block sw_inherit_wrapper_content %}
+    {% parent %}
+    <button v-if="leChannelField && isInheritField" type="button" class="sw-button sw-button--small"
+            :disabled="disabled"
+            @click="toggleLeChannelValue">
+        {{ isInherited ? $t('leChannelScope.override') : $t('leChannelScope.restore') }}
+    </button>
+{% endblock %}

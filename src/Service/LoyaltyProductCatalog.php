@@ -11,6 +11,7 @@ use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsAnyFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Sorting\FieldSorting;
 use Shopware\Core\Framework\Struct\ArrayStruct;
+use Shopware\Core\Framework\Uuid\Uuid;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 
 class LoyaltyProductCatalog
@@ -31,6 +32,8 @@ class LoyaltyProductCatalog
         if ($this->usesFeed($context->getSalesChannelId())) {
             $skus = array_keys($this->feedProducts($context->getSalesChannelId()));
             $criteria->addFilter(new EqualsAnyFilter('productNumber', $skus ?: ['__NO_LOYALTY_REWARDS__']));
+        } elseif (($ids = $this->selectedIds($context->getSalesChannelId())) !== null) {
+            $criteria->addFilter($ids ? new EqualsAnyFilter('id', $ids) : new EqualsFilter('id', null));
         } else {
             $criteria->addFilter(new EqualsFilter('customFields.le_shop_enabled', true));
         }
@@ -49,6 +52,16 @@ class LoyaltyProductCatalog
     public function usesFeed(string $channel): bool
     {
         return $this->config->get('shopProductSource', $channel, 'shopware') === 'loyalty_feed';
+    }
+
+    /** Null denotes legacy/feed membership; an explicitly empty selection matches nothing. */
+    private function selectedIds(string $channel): ?array
+    {
+        if ($this->config->get('shopProductSource', $channel, 'shopware') !== 'shopware_selection') {
+            return null;
+        }
+        $ids = $this->config->get('shopSelectedProductIds', $channel, []);
+        return is_array($ids) ? array_values(array_filter($ids, static fn ($id) => is_string($id) && Uuid::isValid($id))) : [];
     }
 
     public function feedProducts(string $channel): array
@@ -71,6 +84,9 @@ class LoyaltyProductCatalog
                 'le_shop_discount_value' => $reward['discount_percentage'] ?? $reward['discount_amount'] ?? null,
                 'le_shop_discount_currency' => $reward['discount_currency'] ?? null,
             ]);
+        }
+        if ($channel !== null && ($ids = $this->selectedIds($channel)) !== null) {
+            $fields['le_shop_enabled'] = in_array($product->getId(), $ids, true);
         }
         return $fields;
     }

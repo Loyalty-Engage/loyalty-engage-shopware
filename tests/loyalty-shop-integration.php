@@ -24,12 +24,14 @@ $db = Shopware\Core\Kernel::getConnection();
 $db->beginTransaction();
 register_shutdown_function(static function () use ($db): void { if ($db->isTransactionActive()) { $db->rollBack(); } });
 $settings = $container->get(Shopware\Core\System\SystemConfig\SystemConfigService::class);
-$previousSource = $settings->get('LoyaltyEngage.config.shopProductSource', $channelId);
+$localSettings = $settings->getDomain('LoyaltyEngage.config', $channelId, false);
 $previousEnabled = $settings->get('LoyaltyEngage.config.shopEnabled', $channelId);
 $settings->set('LoyaltyEngage.config.shopProductSource', 'shopware', $channelId);
-register_shutdown_function(static function () use ($settings, $previousSource, $previousEnabled, $channelId): void {
-    $settings->set('LoyaltyEngage.config.shopProductSource', $previousSource, $channelId);
-    $settings->set('LoyaltyEngage.config.shopEnabled', $previousEnabled, $channelId);
+register_shutdown_function(static function () use ($settings, $localSettings, $channelId): void {
+    // Invalidate cached test configuration after rollback without pinning inherited values.
+    foreach (['LoyaltyEngage.config.shopProductSource', 'LoyaltyEngage.config.shopEnabled'] as $key) {
+        $settings->set($key, $localSettings[$key] ?? null, $channelId);
+    }
 });
 function dependency(object $object, string $name) { return (new ReflectionProperty($object, $name))->getValue($object); }
 function ensure(bool $value, string $message): void { if (!$value) { throw new RuntimeException($message); } }
@@ -126,5 +128,48 @@ $forged->setPayloadValue('loyaltyFreeProduct', true);
 $forgedCart = dependency($managed, 'carts')->add($forgedCart, $forged, $anonymous);
 ensure($forgedCart->getLineItems()->get($forged->getId())->getPrice()->getTotalPrice() > 0, 'Forged legacy payload cannot zero a product price');
 ensure($forgedCart->getErrors()->count() > 0, 'Forged reward blocks checkout even without the native shop');
+
+$catalog = dependency($managed, 'catalog');
+$repo = $container->get('product.repository');
+$flags = $product->getCustomFields();
+$flags['le_shop_enabled'] = false;
+$repo->update([['id' => $product->getId(), 'customFields' => $flags]], $context->getContext());
+$batch = $container->get(Shopware\Core\System\SystemConfig\Api\SystemConfigController::class);
+$save = static function (array $values) use ($batch, $context): void {
+    $request = new Symfony\Component\HttpFoundation\Request([], $values);
+    ensure($batch->batchSaveConfiguration($request, $context->getContext())->getStatusCode() === 204, 'Admin settings saved');
+};
+$p = 'LoyaltyEngage.config.';
+$idsKey = $p . 'shopSelectedProductIds';
+$otherSku = 'LE-DEMO-EMPTY-' . substr($channelId, 0, 6);
+$other = $catalog->find($otherSku, $context);
+ensure($other !== null, 'Existing legacy reward for scope test');
+$save(['null' => [$idsKey => [$other->getId()], $p . 'tenantId' => null, $p . 'bearerToken' => null],
+    $channelId => [$p . 'shopEnabled' => true, $p . 'shopProductSource' => 'shopware_selection',
+        $idsKey => [$product->getId()], $p . 'tenantId' => 'qa-client', $p . 'bearerToken' => 'qa-secret']]);
+$basic = new ReflectionMethod($api, 'getBasicAuth');
+ensure($basic->invoke($api, $channelId) === base64_encode('qa-client:qa-secret')
+    && $basic->invoke($api, null) === base64_encode(':'), 'Channel credentials never become global');
+$assertAssortment = static function (array $skus) use ($catalog, $feed, $anonymous): void {
+    ensure(array_column($catalog->listing($anonymous)['products'], 'id') === $skus, 'PLP matches the chosen assortment');
+    $exported = array_column(iterator_to_array($feed->rows($anonymous)), 'id');
+    ensure(array_values(array_unique($exported)) === $skus, 'Outgoing multilingual feed matches the same assortment');
+};
+$assertAssortment([$sku]);
+ensure($catalog->find($otherSku, $anonymous) === null, 'Selection excludes unselected legacy rewards');
+$buyer = $factory->create(Shopware\Core\Framework\Uuid\Uuid::randomHex(), $channelId, ['customerId' => $customerId]);
+$before = count($requests);
+$claim = $service->redeem($sku, 'physical', Shopware\Core\Framework\Uuid\Uuid::randomHex(), $buyer);
+ensure($claim['success'] && count($requests) === $before + 1, 'Selected product can be redeemed without its legacy checkbox');
+$save([$channelId => [$idsKey => []]]);
+$assertAssortment([]);
+$claim = $service->redeem($sku, 'physical', Shopware\Core\Framework\Uuid\Uuid::randomHex(), $buyer);
+ensure(!$claim['success'] && count($requests) === $before + 1, 'Deselection stops new reservations');
+$buyerCart = dependency($managed, 'carts')->getCart($buyer->getToken(), $buyer);
+ensure(dependency($managed, 'carts')->recalculate($buyerCart, $buyer)->getErrors()->count() > 0, 'Deselected reward blocks checkout');
+$save(['null' => [$p . 'tenantId' => 'qa-global', $p . 'bearerToken' => 'qa-global-secret'],
+    $channelId => [$idsKey => null, $p . 'tenantId' => null, $p . 'bearerToken' => null]]);
+$assertAssortment([$otherSku]);
+ensure($basic->invoke($api, $channelId) === base64_encode('qa-global:qa-global-secret'), 'Restoring inheritance reads the global credentials');
 $settings->set('LoyaltyEngage.config.shopEnabled', $previousEnabled, $channelId);
-echo "Loyalty shop integration checks passed, including legacy proof, tampering and removal; external requests were mocked.\n";
+echo "Loyalty shop integration passed: channel credential save/restore, product selection/empty/inherited, listing, feed, checkout and mocked redemption.\n";
