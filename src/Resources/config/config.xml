@@ -15,13 +15,15 @@
         <input-field type="password">
             <name>tenantId</name>
             <label>Client ID</label>
-            <required>true</required>
+            <helpText>Set both credentials on the sales channel, or leave them inherited to use the global account.</helpText>
+            <helpText lang="nl-NL">Stel beide gegevens in op het verkoopkanaal of gebruik de globale account via overerving.</helpText>
         </input-field>
         
         <input-field type="password">
             <name>bearerToken</name>
             <label>Client Secret</label>
-            <required>true</required>
+            <helpText>Leave global credentials empty if this account is for one sales channel only.</helpText>
+            <helpText lang="nl-NL">Laat de globale gegevens leeg als deze account alleen voor dit verkoopkanaal is.</helpText>
         </input-field>
         
         <input-field type="single-select">
@@ -87,17 +89,31 @@
         <input-field type="bool">
             <name>shopEnabled</name><label>Enable native loyalty shop</label><defaultValue>false</defaultValue>
         </input-field>
+        <component name="le-listing-category-select">
+            <name>shopListingCategoryId</name><entity>category</entity>
+            <label>Loyalty shop category page</label>
+            <label lang="nl-NL">Categoriepagina voor de loyaltyshop</label>
+            <helpText>Replaces the product listing on this category only. Its layout must contain a product listing. Leave empty to keep regular category listings.</helpText>
+            <helpText lang="nl-NL">Vervangt alleen de productlijst op deze categorie. De layout moet een productlijst bevatten. Laat leeg om de gewone categoriepagina’s te behouden.</helpText>
+        </component>
         <input-field type="text">
             <name>shopPointsName</name><label>Points name</label><defaultValue>Punten</defaultValue>
         </input-field>
         <input-field type="single-select">
             <name>shopProductSource</name><label>Loyalty assortment source</label>
             <options>
-                <option><id>shopware</id><name>Shopware product selection</name></option>
+                <option><id>shopware</id><name>Shopware: reward checkbox on product (existing assortment)</name></option>
+                <option><id>shopware_selection</id><name>Shopware: select loyalty products here</name><name lang="nl-NL">Shopware: kies hier de loyaltyproducten</name></option>
                 <option><id>loyalty_feed</id><name>Loyalty Engage JSON / NDJSON feed</name></option>
             </options>
             <defaultValue>shopware</defaultValue>
         </input-field>
+        <component name="sw-entity-multi-id-select">
+            <name>shopSelectedProductIds</name><entity>product</entity>
+            <label>Loyalty products</label><label lang="nl-NL">Loyaltyproducten</label>
+            <helpText>Used only with “Shopware: select loyalty products here”. Select individual products or variants. Configure the points price and reward type on the product. Empty selection = no rewards.</helpText>
+            <helpText lang="nl-NL">Alleen bij “Shopware: kies hier de loyaltyproducten”. Selecteer losse producten of varianten. Stel puntenprijs en beloningstype op het product in. Lege selectie = geen beloningen.</helpText>
+        </component>
         <input-field type="url">
             <name>shopSourceFeedUrl</name><label>Loyalty Engage assortment feed URL</label>
             <helpText>Private HTTPS URL on app.loyaltyengage.tech/feed/v1/. Used only in Loyalty Engage feed mode. Physical products are matched by SKU; reward type, coin price and discount values come from this feed.</helpText>

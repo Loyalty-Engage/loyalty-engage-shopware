@@ -1,4 +1,8 @@
 {
+    "leChannelScope": {
+        "override": "Set sales channel value",
+        "restore": "Use global value"
+    },
     "sw-rule": {
         "detail": {
             "conditions": {

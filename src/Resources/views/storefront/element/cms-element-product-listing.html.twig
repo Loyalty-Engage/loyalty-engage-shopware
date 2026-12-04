@@ -1,0 +1,10 @@
+{% sw_extends '@Storefront/storefront/element/cms-element-product-listing.html.twig' %}
+
+{% block element_product_listing %}
+    {% set shop = element.extensions.leCategoryShop|default(null) %}
+    {% if shop %}
+        {% sw_include '@LoyaltyEngage/storefront/component/loyalty-shop/listing.html.twig' with {listing: shop.listing, pointsName: shop.pointsName} %}
+    {% else %}
+        {{ parent() }}
+    {% endif %}
+{% endblock %}

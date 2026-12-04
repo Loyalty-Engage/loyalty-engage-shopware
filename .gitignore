@@ -29,6 +29,8 @@ yarn-error.log
 !/tests/voucher-promotion-smoke.php
 !/tests/tracking-regression.cjs
 !/tests/security-smoke.php
+!/tests/listing-category-smoke.php
+!/tests/channel-assortment-http.cjs
 !/tests/delivery-outbox-integration.php
 !/tests/return-e2e.php
 !/tests/voucher-checkout-integration.php
