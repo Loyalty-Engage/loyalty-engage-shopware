@@ -8,7 +8,28 @@ const fields = new Set([
 ]);
 
 Shopware.Component.override('sw-system-config', {
+    computed: {
+        leListingCategoryCriteria() {
+            const { Criteria } = Shopware.Data;
+            const criteria = new Criteria(1, 25);
+            criteria.addFilter(Criteria.equals('active', true));
+            criteria.addFilter(Criteria.equals('type', 'page'));
+            criteria.addFilter(Criteria.multi('or', [
+                Criteria.equals('cmsPageId', null),
+                Criteria.equals('cmsPage.type', 'product_list'),
+            ]));
+            return criteria;
+        },
+    },
     methods: {
+        getElementBind(element, ...args) {
+            const bind = this.$super('getElementBind', element, ...args);
+            // The native category picker still renders without this optional search filter.
+            if (element.name === 'LoyaltyEngage.config.shopListingCategoryId') {
+                bind.config.criteria = this.leListingCategoryCriteria;
+            }
+            return bind;
+        },
         getInheritedValue(element) {
             const value = this.$super('getInheritedValue', element);
             return element.name === 'LoyaltyEngage.config.shopSelectedProductIds' ? (value || []) : value;
