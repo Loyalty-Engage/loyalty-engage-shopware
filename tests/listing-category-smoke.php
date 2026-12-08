@@ -12,6 +12,12 @@ use Shopware\Storefront\Page\Navigation\NavigationPage;
 use Shopware\Storefront\Page\Navigation\NavigationPageLoadedEvent;
 use Symfony\Component\HttpFoundation\Request;
 
+$schema = simplexml_load_file(dirname(__DIR__) . '/src/Resources/config/config.xml');
+$field = $schema->xpath('//component[name="shopListingCategoryId"]');
+if (count($field) !== 1 || (string) $field[0]['name'] !== 'sw-entity-single-select' || (string) $field[0]->entity !== 'category') {
+    throw new RuntimeException('Category setting must render without a plugin administration bundle');
+}
+
 $config = new class extends LoyaltyShopConfig {
     public function __construct() {}
     public function enabled(string $salesChannelId): bool { return $salesChannelId === 'harper'; }

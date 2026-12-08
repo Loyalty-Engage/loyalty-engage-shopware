@@ -89,7 +89,7 @@
         <input-field type="bool">
             <name>shopEnabled</name><label>Enable native loyalty shop</label><defaultValue>false</defaultValue>
         </input-field>
-        <component name="le-listing-category-select">
+        <component name="sw-entity-single-select">
             <name>shopListingCategoryId</name><entity>category</entity>
             <label>Loyalty shop category page</label>
             <label lang="nl-NL">Categoriepagina voor de loyaltyshop</label>
