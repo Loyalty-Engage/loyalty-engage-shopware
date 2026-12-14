@@ -40,11 +40,16 @@ For detailed installation instructions, see [INSTALLATION.md](INSTALLATION.md).
 ### Quick Start
 
 **Option 1: Download from Releases (Recommended)**
-1. Download the latest `LoyaltyEngage.zip` from [Releases](https://github.com/Loyalty-Engage/loyalty-engage-shopware/releases)
+1. Download the ZIP matching your Shopware version (6.5 or 6.7) from [Releases](https://github.com/Loyalty-Engage/loyalty-engage-shopware/releases). Do not use the GitHub source archive.
 2. Upload via Shopware Admin → **Extensions > My Extensions > Upload extension**
 3. Install and activate the plugin
 
-**Option 2: Clone from GitHub**
+**Option 2: Composer**
+
+Use the [Composer installation steps](INSTALLATION.md#method-3-composer) for
+`loyalty-engage/loyalty-shop` if your deployment builds Shopware frontend assets.
+
+**Option 3: Clone from GitHub (development)**
 ```bash
 cd custom/plugins/
 git clone https://github.com/Loyalty-Engage/loyalty-engage-shopware.git LoyaltyEngage

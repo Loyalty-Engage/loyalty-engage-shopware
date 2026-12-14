@@ -2,19 +2,18 @@
 
 ## Prerequisites
 
-- Shopware 6.4.0 or higher
-- PHP 7.4 or higher
+- Shopware core matching `^6.5.0` and a PHP version supported by your Shopware release
 - Valid LoyaltyEngage API credentials
 
 ## Installation Methods
 
 ### Method 1: Upload via Shopware Admin (Recommended)
 
-1. Download the latest `LoyaltyEngage.zip` from the [Releases page](https://github.com/Loyalty-Engage/loyalty-engage-shopware/releases)
+1. Download the release ZIP for your Shopware series (6.5 or 6.7) from the [Releases page](https://github.com/Loyalty-Engage/loyalty-engage-shopware/releases). Do not select the GitHub source archive.
 2. Log in to your Shopware Admin Panel
 3. Navigate to **Extensions > My Extensions**
 4. Click **Upload extension**
-5. Select the downloaded `LoyaltyEngage.zip` file
+5. Select the downloaded ZIP file
 6. Click **Install** and then **Activate**
 
 ### Method 2: Manual Installation via Command Line
@@ -38,14 +37,38 @@ bin/console plugin:install --activate LoyaltyEngage
 bin/console cache:clear
 ```
 
-### Method 3: Composer Installation (Coming Soon)
+### Method 3: Composer
+
+Run in the Shopware project root. Do not mix a ZIP/manual installation in
+`custom/plugins` with a Composer installation of the same plugin. Plan a
+migration on staging first; do not uninstall a live plugin to switch methods.
+
+If the [Packagist package](https://packagist.org/packages/loyalty-engage/loyalty-shop)
+is not yet registered, first configure the public repository once:
 
 ```bash
-composer require loyalty-engage/shopware-plugin
+composer config repositories.loyalty-engage vcs https://github.com/Loyalty-Engage/loyalty-engage-shopware.git
+```
+
+For a new installation:
+
+```bash
+composer require 'loyalty-engage/loyalty-shop:^2.7.4'
 bin/console plugin:refresh
 bin/console plugin:install --activate LoyaltyEngage
+bin/console assets:install
+bin/build-administration.sh
+bin/build-storefront.sh
+bin/console theme:compile
 bin/console cache:clear
 ```
+
+Composer uses tagged source, **not** the prebuilt release ZIPs. Include both
+asset builds in your deployment (or your Shopware project's equivalent).
+For updates, run `composer update loyalty-engage/loyalty-shop` in your build
+environment, commit the lock file and use `composer install` on deployment.
+After `plugin:refresh`, run `bin/console plugin:update LoyaltyEngage` instead
+of installing again and repeat the asset and cache steps.
 
 ## Configuration
 
