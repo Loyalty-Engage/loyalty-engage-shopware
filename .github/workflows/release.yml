@@ -1,0 +1,99 @@
+name: Shopware release
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shopware: '6.5.3.0'
+            node: '18.17.1'
+          - shopware: '6.7.16.0'
+            node: '22'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check release source
+        run: |
+          composer validate --no-plugins --no-check-lock
+          find src -name '*.php' -print0 | xargs -0 -n1 php -l
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            git merge-base --is-ancestor HEAD origin/main
+            test "$GITHUB_REF_NAME" = "v$(jq -r .version composer.json)"
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install pinned Shopware CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/shopware/shopware-cli/releases/download/0.22.1/shopware-cli_Linux_x86_64.tar.gz -o cli.tar.gz
+          echo '089a1f2d204d2fe062cc936b0ff74f52c003b89b1ccb018ea271151f4f643cd4  cli.tar.gz' | sha256sum -c -
+          tar xzf cli.tar.gz shopware-cli
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Build and verify installable ZIP
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --ignore-scripts --no-audit --no-fund jsdom@24.1.3
+          bash tools/release/build.sh ${{ matrix.shopware }} "$RUNNER_TEMP/qa/node_modules"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-${{ matrix.shopware }}
+          path: staging-artifacts/ci/*.zip
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: plugin-*
+          merge-multiple: true
+          path: release
+      - name: Publish both ZIPs together
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          files=("LoyaltyEngage-$version-Shopware-6.5.zip" "LoyaltyEngage-$version-Shopware-6.7.zip")
+          sha256sum "${files[@]}" > SHA256SUMS
+          notes=(--generate-notes)
+          if [[ -s "../RELEASE-NOTES-$version.md" ]]; then
+            notes=(--notes-file "../RELEASE-NOTES-$version.md")
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Loyalty Engage $version" "${notes[@]}" "${files[@]}" SHA256SUMS
+
+  packagist:
+    if: github.event_name == 'push'
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Sync and verify Composer version
+        env:
+          PACKAGIST_USERNAME: ${{ vars.PACKAGIST_USERNAME }}
+          PACKAGIST_TOKEN: ${{ secrets.PACKAGIST_TOKEN }}
+        run: bash tools/release/packagist.sh "$GITHUB_REF_NAME" "$(git rev-parse HEAD)"
