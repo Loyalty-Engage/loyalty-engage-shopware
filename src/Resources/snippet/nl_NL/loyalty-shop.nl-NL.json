@@ -9,6 +9,7 @@
         "name": "Naam",
         "apply": "Toepassen",
         "redeem": "Punten inwisselen",
+        "claimDiscount": "Korting claimen",
         "unavailable": "Niet op voorraad",
         "minimumTier": "Minimaal tier-ID:",
         "empty": "Er zijn nog geen beloningen beschikbaar.",

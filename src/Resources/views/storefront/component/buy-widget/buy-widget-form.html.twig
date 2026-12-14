@@ -1,0 +1,8 @@
+{% sw_extends '@Storefront/storefront/component/buy-widget/buy-widget-form.html.twig' %}
+
+{% block buy_widget_buy_form_inner %}
+    {{ parent() }}
+    {% if page.extensions.leDetailReward is defined and page.product.id == product.id %}
+        {% sw_include '@LoyaltyEngage/storefront/component/loyalty-shop/detail-action.html.twig' %}
+    {% endif %}
+{% endblock %}

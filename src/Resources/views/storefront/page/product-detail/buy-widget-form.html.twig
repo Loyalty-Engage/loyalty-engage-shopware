@@ -3,7 +3,9 @@
 {% block page_product_detail_buy_form_inner %}
     {{ parent() }}
 
-    {% if page.product.available %}
+    {% if page.extensions.leDetailReward is defined %}
+        {% sw_include '@LoyaltyEngage/storefront/component/loyalty-shop/detail-action.html.twig' with { product: page.product } %}
+    {% elseif page.product.available and not config('LoyaltyEngage.config.shopEnabled') %}
         <div class="loyalty-cart-button-container" data-loyalty-cart-plugin>
             <button type="button"
                     class="btn btn-block btn-primary loyalty-add-to-cart-button mb-2"

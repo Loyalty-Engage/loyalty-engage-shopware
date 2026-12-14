@@ -9,6 +9,7 @@
         "name": "Name",
         "apply": "Apply",
         "redeem": "Redeem points",
+        "claimDiscount": "Claim discount",
         "unavailable": "Out of stock",
         "minimumTier": "Minimum tier ID:",
         "empty": "No rewards are available yet.",

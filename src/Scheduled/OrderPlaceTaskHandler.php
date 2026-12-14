@@ -11,11 +11,14 @@ use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\RangeFilter;
+use Shopware\Core\Framework\DataAbstractionLayer\Search\Sorting\FieldSorting;
 use Shopware\Core\Framework\MessageQueue\ScheduledTask\ScheduledTaskHandler;
 use Psr\Log\LoggerInterface;
 
 class OrderPlaceTaskHandler extends ScheduledTaskHandler
 {
+    private const BATCH_SIZE = 50;
+
     /**
      * @var EntityRepository
      */
@@ -58,23 +61,37 @@ class OrderPlaceTaskHandler extends ScheduledTaskHandler
         return [OrderPlaceTask::class];
     }
 
-    /**
-     * {@inheritdoc}
-     */
-    public function run(): void
+    private static function recentOrders(int $attemptLimit, \DateTimeImmutable $today): Criteria
     {
-        $this->outbox->retryDue();
-        $loyaltyOrderRetrieveLimit = $this->loyaltyEngageApiService->getLoyaltyOrderRetrieveLimit();
-        $context = Context::createDefaultContext();
-
+        // Shopware indexes order_date, unlike the legacy JSON retry flags.
         $criteria = new Criteria();
+        $criteria->addFilter(new RangeFilter('orderDate', [
+            RangeFilter::GTE => $today->modify('-6 days')->format('Y-m-d'),
+            RangeFilter::LTE => $today->format('Y-m-d'),
+        ]));
+        $criteria->setLimit(self::BATCH_SIZE);
+        $criteria->setTotalCountMode(Criteria::TOTAL_COUNT_MODE_NONE);
+        $criteria->addSorting(new FieldSorting('orderDate'), new FieldSorting('id'));
         $criteria->addFilter(new EqualsFilter('customFields.loyalty_order_place', false));
         $criteria->addFilter(new RangeFilter('customFields.loyalty_order_place_retrieve', [
-            RangeFilter::LT => $loyaltyOrderRetrieveLimit,
+            RangeFilter::LT => $attemptLimit,
         ]));
         $criteria->addAssociation('lineItems');
         $criteria->addAssociation('orderCustomer');
 
+        return $criteria;
+    }
+
+    public function run(): void
+    {
+        // Outbox deliveries have their own schedule and are not limited by order age.
+        $this->outbox->retryDue();
+        $attemptLimit = $this->loyaltyEngageApiService->getLoyaltyOrderRetrieveLimit();
+        if ($attemptLimit < 1) {
+            return;
+        }
+        $context = Context::createDefaultContext();
+        $criteria = self::recentOrders($attemptLimit, new \DateTimeImmutable('today', new \DateTimeZone('UTC')));
         $orders = $this->orderRepository->search($criteria, $context);
 
         foreach ($orders->getEntities() as $order) {
@@ -84,6 +101,7 @@ class OrderPlaceTaskHandler extends ScheduledTaskHandler
                 $this->logger->warning('LoyaltyEngage: Skipping order without customer/email in OrderPlaceTaskHandler', [
                     'orderId' => $order->getId()
                 ]);
+                $this->recordAttempt($order, false, $context);
                 continue;
             }
 
@@ -111,25 +129,23 @@ class OrderPlaceTaskHandler extends ScheduledTaskHandler
 
             // Place order
             if ($products === []) {
+                $this->recordAttempt($order, false, $context);
                 continue;
             }
             $response = $this->outbox->dispatch(new FreeProductPurchaseMessage($email, $orderNumber, $products, $order->getSalesChannelId()));
-
-            $customFields = $order->getCustomFields() ?? [];
-
-            if ($response) {
-                $customFields['loyalty_order_place'] = true;
-            } else {
-                $currentValue = (int) ($customFields['loyalty_order_place_retrieve'] ?? 0);
-                $customFields['loyalty_order_place_retrieve'] = $currentValue + 1;
-            }
-
-            $this->orderRepository->update([
-                [
-                    'id' => $order->getId(),
-                    'customFields' => $customFields
-                ]
-            ], $context);
+            $this->recordAttempt($order, (bool) $response, $context);
         }
+    }
+
+    private function recordAttempt(OrderEntity $order, bool $success, Context $context): void
+    {
+        // Invalid orders must not permanently occupy the first batch.
+        $fields = $order->getCustomFields() ?? [];
+        if ($success) {
+            $fields['loyalty_order_place'] = true;
+        } else {
+            $fields['loyalty_order_place_retrieve'] = (int) ($fields['loyalty_order_place_retrieve'] ?? 0) + 1;
+        }
+        $this->orderRepository->update([['id' => $order->getId(), 'customFields' => $fields]], $context);
     }
 }

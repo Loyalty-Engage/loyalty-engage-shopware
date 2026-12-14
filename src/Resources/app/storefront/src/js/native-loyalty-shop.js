@@ -16,6 +16,19 @@ export default class NativeLoyaltyShop extends Plugin {
             if (!response.ok) throw new Error(this.el.dataset.errorMessage);
             const state = await response.json();
             this.state = state;
+            if (this.el.hasAttribute('data-feed-reward')) {
+                const reward = state.reward;
+                if (!state.enabled || !reward || !['physical', 'discount_code'].includes(reward.type)
+                    || !Number.isInteger(reward.price) || reward.price < 1) return;
+                const button = this.buttons[0];
+                button.dataset.type = reward.type;
+                button.dataset.price = reward.price;
+                button.querySelector('[data-coin-price]').textContent = reward.price;
+                button.querySelectorAll('[data-action]').forEach(label => {
+                    label.hidden = label.dataset.action !== reward.type;
+                });
+                this.el.hidden = false;
+            }
             if (state.loggedIn && state.enabled) {
                 this.el.querySelector('[data-loyalty-balance]').textContent =
                     `${this.el.dataset.balanceMessage} ${state.availableCoins} ${this.el.dataset.pointsName}`;

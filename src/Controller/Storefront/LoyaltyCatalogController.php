@@ -3,6 +3,7 @@
 namespace LoyaltyEngage\Controller\Storefront;
 
 use LoyaltyEngage\Service\LoyaltyProductCatalog;
+use LoyaltyEngage\Service\LoyaltyFeedUnavailable;
 use LoyaltyEngage\Service\LoyaltyShopConfig;
 use LoyaltyEngage\Service\LoyaltyProductFeed;
 use Shopware\Core\Framework\Struct\ArrayStruct;
@@ -34,17 +35,31 @@ class LoyaltyCatalogController extends StorefrontController
         ]);
     }
 
-    public function state(SalesChannelContext $context): JsonResponse
+    public function state(SalesChannelContext $context, Request $request): JsonResponse
     {
         $customer = $context->getCustomer();
         $fields = $customer?->getCustomFields() ?? [];
-        return new JsonResponse([
-            'enabled' => $this->config->enabled($context->getSalesChannelId()),
+        $channel = $context->getSalesChannelId();
+        $state = [
+            'enabled' => $this->config->enabled($channel),
             'loggedIn' => $customer !== null && !$customer->getGuest(),
             'availableCoins' => max(0, (int) ($fields['le_available_coins'] ?? 0)),
             'tier' => $fields['le_current_tier'] ?? null,
             'balanceSource' => 'shopware-synced',
-        ], 200, ['Cache-Control' => 'private, no-store']);
+        ];
+        $sku = $request->query->get('sku');
+        if ($state['enabled'] && is_string($sku) && preg_match('/^[a-zA-Z0-9_-]{1,255}$/D', $sku)
+            && $this->catalog->usesFeed($channel)) {
+            try {
+                $reward = $this->catalog->feedProducts($channel)[$sku] ?? null;
+                if ($reward !== null) {
+                    $state['reward'] = ['type' => $reward['type'], 'price' => $reward['coin_price']];
+                }
+            } catch (LoyaltyFeedUnavailable) {
+                // No action is offered until the feed confirms membership.
+            }
+        }
+        return new JsonResponse($state, 200, ['Cache-Control' => 'private, no-store']);
     }
 
     public function feed(Request $request, SalesChannelContext $context): Response
