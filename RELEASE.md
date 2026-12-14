@@ -1,182 +1,39 @@
-# Release Guide
+# Loyalty Engage releases
 
-This guide explains how to create and publish a new release of the LoyaltyEngage Shopware plugin.
+## One-time Packagist setup
 
-## Prerequisites
+1. Sign in to [Packagist](https://packagist.org/packages/submit) using a company-managed account with access to the GitHub organization. Submit `https://github.com/Loyalty-Engage/loyalty-engage-shopware` once. The package name is `loyalty-engage/loyalty-shop`.
+2. Enable the [GitHub hook](https://packagist.org/about#how-to-update-packages) and check that automatic updates are enabled. No credentials in Actions are needed with the hook.
+3. Alternatively, configure the GitHub Actions variable `PACKAGIST_USERNAME` and repository secret `PACKAGIST_TOKEN` (the **safe update token**, not the main API token). The workflow then explicitly requests an update via the [Packagist API](https://packagist.org/apidoc). Never commit tokens.
+4. Verify `composer show --all loyalty-engage/loyalty-shop` from outside this repository, without a VCS override. Review historical tags: Packagist also imports older versions. Use 2.7.4 or newer for new installations.
 
-- Git repository set up on GitHub at `https://github.com/Loyalty-Engage/loyalty-engage-shopware`
-- Write access to the repository
-- Git installed locally
+## Release a patch
 
-## Automated Release Process
-
-The plugin uses GitHub Actions to automatically create releases when you push a version tag.
-
-### Step 1: Prepare the Release
-
-1. Ensure all changes are committed and pushed to the `main` branch
-2. Update the version in `composer.json` if needed
-3. Update `CHANGELOG.md` with release notes (create if it doesn't exist)
-
-### Step 2: Create and Push a Version Tag
+- Update the explicit Shopware version in `composer.json` and add `RELEASE-NOTES-X.Y.Z.md` in a PR. Keep the existing package name. Run the plugin integration tests for affected features on both Shopware versions.
+- The PR workflow checks Composer metadata and PHP syntax, builds both ZIPs with Shopware CLI, checks compiled assets and runs tracking regression tests against the extracted packages. Verify installation and upgrades on staging using the PR artifacts. The 6.7 ZIP includes a non-executable replacement for the legacy 2.7.1 tracking entry point.
+- After approval, merge to main. From a clean up-to-date main checkout, tag the exact approved commit **only after tests pass**:
 
 ```bash
-# Navigate to the plugin directory
-cd src/custom/plugins/LoyaltyEngage
-
-# Create a version tag (e.g., v1.0.0)
-git tag -a v1.0.0 -m "Release version 1.0.0"
-
-# Push the tag to GitHub
-git push origin v1.0.0
+git switch main
+git pull --ff-only origin main
+version=$(jq -er .version composer.json)
+git tag -a "v$version" -m "Loyalty Engage $version"
+git push origin "refs/tags/v$version"
 ```
 
-### Step 3: Automatic Release Creation
+A tag is public immediately. Packagist indexes Git tags independently of the ZIP jobs, not GitHub release assets. Never move a published tag. Composer users must build both the administration and storefront as explained in [INSTALLATION.md](INSTALLATION.md).
 
-Once you push the tag, GitHub Actions will automatically:
-1. Create a ZIP file with the correct structure
-2. Create a GitHub Release
-3. Attach both `LoyaltyEngage.zip` and `LoyaltyEngage-1.0.0.zip` to the release
+The tag workflow checks that the commit is on main and the tag matches the package version. After both builds pass it creates a [GitHub release](https://github.com/Loyalty-Engage/loyalty-engage-shopware/releases) with the 6.5 and 6.7 ZIPs and SHA256SUMS. The last job checks that Packagist points to the same commit.
 
-### Step 4: Verify the Release
+If only the Packagist job fails, fix the account/hook configuration and re-run only that job. Do not republish the ZIPs or recreate the tag. A pre-existing release is never overwritten. Check downloaded files with `sha256sum -c SHA256SUMS`.
 
-1. Go to `https://github.com/Loyalty-Engage/loyalty-engage-shopware/releases`
-2. Verify the release was created
-3. Download and test the ZIP file to ensure it works
+## Local packaging
 
-## Manual Release Process
-
-If you need to create a release manually:
-
-### Step 1: Create the ZIP File
+Use a clean checkout, Shopware CLI 0.22.1, PHP, Composer, jq, zip, unzip, Node and jsdom 24.1.3. Run from the repository root with Node 18.17.1 for 6.5 or Node 22 for 6.7:
 
 ```bash
-# Navigate to the plugins directory
-cd src/custom/plugins/
-
-# Create ZIP with correct structure
-zip -r LoyaltyEngage.zip LoyaltyEngage \
-  -x "*.git*" \
-  -x "*node_modules*" \
-  -x "*.DS_Store" \
-  -x "*vendor*" \
-  -x "*.idea*" \
-  -x "*.vscode*" \
-  -x "*test*"
+bash tools/release/build.sh 6.5.3.0 /absolute/path/to/node_modules
+bash tools/release/build.sh 6.7.16.0 /absolute/path/to/node_modules
 ```
 
-### Step 2: Verify ZIP Structure
-
-```bash
-# Check the ZIP contents
-unzip -l LoyaltyEngage.zip | head -20
-```
-
-You should see paths like:
-- `LoyaltyEngage/composer.json`
-- `LoyaltyEngage/src/LoyaltyEngage.php`
-- `LoyaltyEngage/README.md`
-
-### Step 3: Create GitHub Release
-
-1. Go to `https://github.com/Loyalty-Engage/loyalty-engage-shopware/releases/new`
-2. Choose or create a tag (e.g., `v1.0.0`)
-3. Set the release title (e.g., `Version 1.0.0`)
-4. Add release notes
-5. Upload the `LoyaltyEngage.zip` file
-6. Click "Publish release"
-
-## Version Numbering
-
-Follow [Semantic Versioning](https://semver.org/):
-
-- **MAJOR** version (1.0.0 → 2.0.0): Breaking changes
-- **MINOR** version (1.0.0 → 1.1.0): New features, backwards compatible
-- **PATCH** version (1.0.0 → 1.0.1): Bug fixes, backwards compatible
-
-## Release Checklist
-
-Before creating a release:
-
-- [ ] All tests pass
-- [ ] Documentation is up to date
-- [ ] CHANGELOG.md is updated
-- [ ] Version number is updated in composer.json
-- [ ] All changes are committed and pushed
-- [ ] Tag follows semantic versioning
-- [ ] Release notes are prepared
-
-## Troubleshooting
-
-### GitHub Actions Fails
-
-If the automated release fails:
-1. Check the Actions tab on GitHub for error details
-2. Verify the workflow file syntax
-3. Ensure you have the necessary permissions
-4. Try the manual release process
-
-### ZIP Structure is Wrong
-
-If the ZIP doesn't have the correct structure:
-1. Verify you're in the correct directory when creating the ZIP
-2. Check the ZIP contents with `unzip -l`
-3. The plugin folder should be at the root of the ZIP
-
-### Release Not Appearing
-
-If the release doesn't appear:
-1. Verify the tag was pushed: `git ls-remote --tags origin`
-2. Check GitHub Actions for errors
-3. Ensure the tag name starts with 'v' (e.g., v1.0.0)
-
-## Post-Release
-
-After creating a release:
-
-1. Announce the release to users
-2. Update any documentation that references version numbers
-3. Monitor for issues and feedback
-4. Plan the next release
-
-## Example Release Notes Template
-
-```markdown
-## What's New
-
-- Feature: Added support for X
-- Feature: Improved Y functionality
-- Enhancement: Better error handling for Z
-
-## Bug Fixes
-
-- Fixed issue with A
-- Resolved problem with B
-
-## Breaking Changes
-
-- Changed C (migration guide: ...)
-
-## Installation
-
-Download `LoyaltyEngage.zip` and upload via Shopware Admin Panel.
-See [INSTALLATION.md](INSTALLATION.md) for details.
-
-## Full Changelog
-
-See the [commit history](https://github.com/Loyalty-Engage/loyalty-engage-shopware/compare/v1.0.0...v1.1.0)
-```
-
-## Support
-
-For questions about the release process:
-- Open an issue on GitHub
-- Contact: support@loyaltyengage.tech
-# 2.7.2 staging package check
-
-When packaging Shopware 6.7, copy `tools/release/legacy-loyaltycart.js` into the
-ZIP as `LoyaltyEngage/src/Resources/app/storefront/dist/storefront/js/loyalty-engage/loyaltycart.js`.
-The 2.7.1 ZIP shipped executable tracking code at that path. Test by overlaying
-the candidate onto the original release ZIP, not just by testing a clean extract.
-Run the tracking regression on the overlay, recompile the theme, purge cached
-pages and CDN assets, and inspect the actual active theme referenced by HTML.
+The build packages committed files from HEAD, never local uncommitted changes. Output: `staging-artifacts/ci/`.
