@@ -129,6 +129,14 @@ class LoyaltyProductCatalog
         return $product;
     }
 
+    /** Diagnostic lookup only, subject to the same reward and sales channel filters as find(). */
+    public function findByProductIdForDiagnostics(string $id, SalesChannelContext $context): ?ProductEntity
+    {
+        $criteria = $this->criteria($context);
+        $criteria->addFilter(new EqualsFilter('id', $id));
+        return $this->products->search($criteria, $context->getContext())->first();
+    }
+
     private function voucher(array $reward, string $channel): ProductEntity
     {
         $presentations = json_decode((string) $this->config->get('shopVoucherPresentation', $channel, '{}'), true);

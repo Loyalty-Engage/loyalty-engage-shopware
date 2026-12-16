@@ -478,6 +478,11 @@ class LoyaltyEngageApiService
      */
     public function addToCart(string $email, string $sku, ?string $salesChannelId = null): int
     {
+        return $this->reserveCartItem($email, $sku, $salesChannelId, null);
+    }
+
+    public function reserveCartItem(string $email, string $sku, ?string $salesChannelId, ?RewardCartDiagnostics $trace): int
+    {
         $url = $this->loyaltyCartUrl($email) . '/add';
         $payload = [
             'sku' => $sku,
@@ -488,6 +493,10 @@ class LoyaltyEngageApiService
             'sku' => preg_match('/^[a-zA-Z0-9_-]{1,255}$/D', $sku) ? $sku : '[invalid]',
             'salesChannelId' => $salesChannelId,
         ];
+        if ($trace) {
+            $context['traceId'] = $trace->traceId;
+            $trace->context['reservation'] = 'unknown';
+        }
         if ($this->getLoggerStatus()) {
             $this->logger->info('LoyaltyEngage: Add to Cart Request', $context);
         }
@@ -501,6 +510,7 @@ class LoyaltyEngageApiService
             $statusCode = $response->getStatusCode();
             $content = $response->getContent(false);
 
+            $trace?->reservation($statusCode, $content);
             $context['response_code'] = $statusCode;
             if ($statusCode !== self::HTTP_OK) {
                 $context['response_body'] = self::cartErrorDetails($content);
@@ -511,6 +521,10 @@ class LoyaltyEngageApiService
 
             return $statusCode;
         } catch (TransportExceptionInterface | HttpExceptionInterface $e) {
+            if ($trace) {
+                $trace->context['reservationHttp'] = $statusCode ?? null;
+                $trace->context['reservationException'] = get_class($e);
+            }
             // Exception messages can contain the customer-specific URL.
             $this->logger->error('LoyaltyEngage: Add to Cart Error', $context + [
                 'response_code' => $statusCode ?? null,
@@ -560,6 +574,11 @@ class LoyaltyEngageApiService
      */
     public function removeItem(string $email, string $sku, int $quantity, ?string $salesChannelId = null): ?int
     {
+        return $this->releaseCartItem($email, $sku, $quantity, $salesChannelId, null);
+    }
+
+    public function releaseCartItem(string $email, string $sku, int $quantity, ?string $salesChannelId, ?RewardCartDiagnostics $trace): ?int
+    {
         $url = $this->loyaltyCartUrl($email) . '/remove';
         $data = [
             'sku' => $sku,
@@ -572,12 +591,24 @@ class LoyaltyEngageApiService
                 'json' => $data,
             ]);
 
-            return $response->getStatusCode();
+            $status = $response->getStatusCode();
+            if ($trace) {
+                $body = $response->getContent(false);
+                $trace->rollback($status, $body);
+                if ($status >= 400) {
+                    $details = self::cartErrorDetails($body);
+                    $trace->context['rollbackError'] = array_intersect_key($details, array_flip(['error', 'code', 'errorCode', 'error_code', 'format']));
+                }
+            }
+            return $status;
         } catch (TransportExceptionInterface | HttpExceptionInterface $e) {
-            if ($this->getLoggerStatus()) {
+            if ($trace) {
+                $trace->rollback($status ?? null);
+                $trace->context['rollbackException'] = get_class($e);
+            } elseif ($this->getLoggerStatus()) {
                 $this->logger->error('LoyaltyEngage: Remove Item Error', [
-                    'sku' => $sku,
-                    'error' => $e->getMessage()
+                    'salesChannelId' => $salesChannelId,
+                    'exceptionType' => get_class($e),
                 ]);
             }
             return null;

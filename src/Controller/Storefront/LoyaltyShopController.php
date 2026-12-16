@@ -5,6 +5,8 @@ namespace LoyaltyEngage\Controller\Storefront;
 use LoyaltyEngage\Service\LoyaltyShopService;
 use LoyaltyEngage\Service\LoyaltyShopConfig;
 use LoyaltyEngage\Service\ManagedRewardService;
+use LoyaltyEngage\Service\RewardCartDiagnostics;
+use Psr\Log\LoggerInterface;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Shopware\Storefront\Controller\StorefrontController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -22,7 +24,7 @@ class LoyaltyShopController extends StorefrontController
 {
     private LoyaltyShopService $loyaltyShopService;
 
-    public function __construct(LoyaltyShopService $loyaltyShopService, private readonly LoyaltyShopConfig $config, private readonly ManagedRewardService $rewards)
+    public function __construct(LoyaltyShopService $loyaltyShopService, private readonly LoyaltyShopConfig $config, private readonly ManagedRewardService $rewards, private readonly LoggerInterface $logger)
     {
         $this->loyaltyShopService = $loyaltyShopService;
     }
@@ -30,7 +32,7 @@ class LoyaltyShopController extends StorefrontController
     /**
      * Add a physical loyalty product to the Shopware cart.
      *
-     * Request body (JSON): { "sku": "24-MB01" }
+     * Request body (JSON): { "sku": "24-MB01", "requestId": "c1ff7f82315a2ad7" }
      */
     public function addToCart(Request $request, SalesChannelContext $context): JsonResponse
     {
@@ -41,28 +43,31 @@ class LoyaltyShopController extends StorefrontController
             );
         }
 
-        $data = json_decode($request->getContent(), true) ?? [];
-        $sku  = trim((string) ($data['sku'] ?? ''));
-
-        if ($this->config->enabled($context->getSalesChannelId())) {
-            $result = $this->rewards->redeem($sku, 'physical', (string) ($data['requestId'] ?? ''), $context);
-            return new JsonResponse($result, $result['success'] ? 200 : 400, ['Cache-Control' => 'private, no-store']);
-        }
+        $data = json_decode($request->getContent(), true);
+        $sku = is_scalar($data['sku'] ?? null) ? trim((string) $data['sku']) : '';
+        $trace = new RewardCartDiagnostics($sku, $context->getSalesChannelId());
+        $headers = ['Cache-Control' => 'private, no-store', 'X-Loyalty-Trace' => $trace->traceId];
 
         if ($sku === '') {
-            return new JsonResponse(
-                ['success' => false, 'message' => 'SKU is required.'],
-                Response::HTTP_BAD_REQUEST
-            );
+            $this->logger->error('Loyalty shop: reward request rejected', $trace->context + [
+                'reason' => is_array($data) ? 'sku_missing' : 'invalid_json',
+            ]);
+            return new JsonResponse(['success' => false, 'message' => 'SKU is required.'], Response::HTTP_BAD_REQUEST, $headers);
         }
 
-        $result = $this->loyaltyShopService->addProductBySku(
-            $context->getCustomer()->getEmail(),
-            $sku,
-            $context
-        );
+        if ($this->config->enabled($context->getSalesChannelId())) {
+            $requestId = is_scalar($data['requestId'] ?? null) ? (string) $data['requestId'] : '';
+            $result = $this->rewards->redeem($sku, 'physical', $requestId, $context, $trace);
+        } else {
+            $result = $this->loyaltyShopService->addProductBySku($context->getCustomer()->getEmail(), $sku, $context, $trace);
+            if (!$result['success']) {
+                $this->logger->error('Loyalty shop: legacy reward request rejected', $trace->context + [
+                    'reviewRequired' => in_array($trace->context['reservation'], ['accepted', 'unknown'], true),
+                ]);
+            }
+        }
 
-        return new JsonResponse($result, $result['success'] ? Response::HTTP_OK : Response::HTTP_BAD_REQUEST);
+        return new JsonResponse($result, $result['success'] ? Response::HTTP_OK : Response::HTTP_BAD_REQUEST, $headers);
     }
 
     /**

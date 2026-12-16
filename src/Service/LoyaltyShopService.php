@@ -85,14 +85,19 @@ class LoyaltyShopService
      *  3. Call LoyaltyEngage API to verify eligibility / deduct points.
      *  4. Add the product to the cart at price €0.
      */
-    public function addProductBySku(string $email, string $sku, SalesChannelContext $context): array
+    public function addProductBySku(string $email, string $sku, SalesChannelContext $context, ?RewardCartDiagnostics $trace = null): array
     {
+        $trace ??= new RewardCartDiagnostics($sku, $context->getSalesChannelId());
+        $trace->context['flow'] = 'legacy';
+        $trace->context['stage'] = 'catalog_lookup';
         // 1. Resolve SKU → Shopware product UUID
         $productId = $this->resolveProductIdBySku($sku, $context);
         if ($productId === null) {
             return $this->error("Product with SKU '{$sku}' not found.");
         }
 
+        $trace->context['productId'] = $productId;
+        $trace->context['stage'] = 'reward_limit';
         // 2. Check if the maximum number of loyalty products per cart has been reached
         $maxLoyaltyProducts = $this->loyaltyEngageApiService->getMaxLoyaltyProductsPerCart();
         if ($maxLoyaltyProducts > 0) {
@@ -115,11 +120,13 @@ class LoyaltyShopService
         }
 
         // 3. Check eligibility with LoyaltyEngage API
-        $apiStatus = $this->loyaltyEngageApiService->addToCart($email, $sku, $context->getSalesChannelId());
+        $trace->context['stage'] = 'reserve';
+        $apiStatus = $this->loyaltyEngageApiService->reserveCartItem($email, $sku, $context->getSalesChannelId(), $trace);
         if ($apiStatus !== self::HTTP_OK) {
             return $this->error('Product could not be added. User is not eligible.');
         }
 
+        $trace->context['stage'] = 'load_product';
         // 4. Add to Shopware cart at €0
         try {
             $criteria = new Criteria([$productId]);
@@ -130,6 +137,8 @@ class LoyaltyShopService
                 return $this->error('Product not found in Shopware.');
             }
 
+            $trace->product($product);
+            $trace->context['stage'] = 'shopware_add';
             $lineItem = new LineItem(Uuid::randomHex(), LineItem::PRODUCT_LINE_ITEM_TYPE, $productId, 1);
             $lineItem->setStackable(false);
             $lineItem->setRemovable(true);
@@ -146,10 +155,8 @@ class LoyaltyShopService
 
             return $this->success('Product added to cart successfully.');
         } catch (\Throwable $e) {
-            $this->logger->error('LoyaltyShopService: addProductBySku failed', [
-                'sku'       => $sku,
-                'productId' => $productId,
-                'error'     => $e->getMessage(),
+            $this->logger->error('LoyaltyShopService: addProductBySku failed', $trace->context + [
+                'exceptionType' => get_class($e),
             ]);
 
             return $this->error('An error occurred while adding the product to the cart.');
