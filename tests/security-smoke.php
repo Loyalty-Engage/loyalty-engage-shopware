@@ -45,8 +45,8 @@ foreach (['https://app.loyaltyengage.tech.evil.test', 'https://app.loyaltyengage
     check($options['max_redirects'] === 0 && $options['timeout'] === 10.0, 'Bounded requests and no redirects');
 }
 $requests = [];
-$email = " \tQA+Cart@Example.TEST\n\r\0\v";
-$base = 'https://app.loyaltyengage.tech/api/v1/loyalty/shop/' . hash('sha256', 'qa+cart@example.test') . '/cart';
+$email = 'QA+Cart@Example.TEST';
+$base = 'https://app.loyaltyengage.tech/api/v1/loyalty/shop/QA%2BCart%40Example.TEST/cart';
 $product = ['sku' => '24-MB03', 'quantity' => 1];
 $api->addToCart($email, $product['sku'], 'local');
 $api->removeItem($email, $product['sku'], 1, 'local');
@@ -55,7 +55,7 @@ $api->placeOrder($email, 'test-order', [$product], 'local');
 $api->buyDiscountCodeProduct($email, 'VOUCHER', 'local');
 check(array_column($requests, 0) === [
     $base . '/add', $base . '/remove', $base, $base . '/purchase', $base . '/buy_discount_code',
-], 'Every direct loyalty cart action must use the same normalized SHA256 identifier');
+], 'Direct loyalty cart actions must preserve the 2.7.4 URL-encoded email identifier');
 check(array_column($requests, 2) === ['POST', 'DELETE', 'DELETE', 'POST', 'POST'], 'Cart HTTP methods');
 check(json_decode($requests[0][1]['body'], true) === $product, 'Reserve exactly one item by SKU');
 check(in_array('Authorization: Basic ' . base64_encode('test-client:test-secret'), $requests[0][1]['headers'], true), 'Cart Basic auth');
