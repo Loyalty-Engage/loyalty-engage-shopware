@@ -159,6 +159,7 @@
             <argument type="service" id="LoyaltyEngage\Service\LoyaltyShopService"/>
             <argument type="service" id="LoyaltyEngage\Service\LoyaltyShopConfig"/>
             <argument type="service" id="LoyaltyEngage\Service\ManagedRewardService"/>
+            <argument type="service" id="logger"/>
             <call method="setContainer">
                 <argument type="service" id="service_container"/>
             </call>
