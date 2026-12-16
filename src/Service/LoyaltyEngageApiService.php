@@ -466,23 +466,30 @@ class LoyaltyEngageApiService
         ];
     }
 
+    private function loyaltyCartUrl(string $email): string
+    {
+        $identifier = hash('sha256', mb_strtolower(trim($email), 'UTF-8'));
+
+        return $this->getValidatedApiUrl() . '/api/v1/loyalty/shop/' . $identifier . '/cart';
+    }
+
     /**
      * Add a product to the loyalty cart
      */
     public function addToCart(string $email, string $sku, ?string $salesChannelId = null): int
     {
-        $url = $this->getValidatedApiUrl() . '/api/v1/loyalty/shop/' . urlencode($email) . '/cart/add';
+        $url = $this->loyaltyCartUrl($email) . '/add';
         $payload = [
             'sku' => $sku,
             'quantity' => 1
         ];
 
+        $context = [
+            'sku' => preg_match('/^[a-zA-Z0-9_-]{1,255}$/D', $sku) ? $sku : '[invalid]',
+            'salesChannelId' => $salesChannelId,
+        ];
         if ($this->getLoggerStatus()) {
-            $this->logger->info('LoyaltyEngage: Add to Cart Request', [
-                'url'   => $url,
-                'email' => $email,
-                'sku'   => $sku,
-            ]);
+            $this->logger->info('LoyaltyEngage: Add to Cart Request', $context);
         }
 
         try {
@@ -494,22 +501,58 @@ class LoyaltyEngageApiService
             $statusCode = $response->getStatusCode();
             $content = $response->getContent(false);
 
-            if ($this->getLoggerStatus()) {
-                $this->logger->info('LoyaltyEngage: Add to Cart Response', [
-                    'sku'           => $sku,
-                    'response_code' => $statusCode,
-                    'response_body' => $content,
-                ]);
+            $context['response_code'] = $statusCode;
+            if ($statusCode !== self::HTTP_OK) {
+                $context['response_body'] = self::cartErrorDetails($content);
+                $this->logger->error('LoyaltyEngage: Add to Cart Error', $context);
+            } elseif ($this->getLoggerStatus()) {
+                $this->logger->info('LoyaltyEngage: Add to Cart Response', $context);
             }
 
             return $statusCode;
         } catch (TransportExceptionInterface | HttpExceptionInterface $e) {
-            $this->logger->error('LoyaltyEngage: Add to Cart Error', [
-                'sku'   => $sku,
-                'error' => $e->getMessage(),
+            // Exception messages can contain the customer-specific URL.
+            $this->logger->error('LoyaltyEngage: Add to Cart Error', $context + [
+                'response_code' => $statusCode ?? null,
+                'exceptionType' => get_class($e),
             ]);
             return 0;
         }
+    }
+
+    private static function cartErrorDetails(string $body): array
+    {
+        if (trim($body) === '') {
+            return ['format' => 'empty'];
+        }
+        if (strlen($body) > 65536) {
+            return ['format' => 'oversized'];
+        }
+        $json = json_decode($body, true, 16);
+        if (!is_array($json)) {
+            return ['format' => str_starts_with(ltrim($body), '<') ? 'html' : 'non_json'];
+        }
+
+        // Never log a complete response, request echo, headers or validation context.
+        $details = [];
+        foreach ([$json, $json['error'] ?? null, $json['errors'][0] ?? null] as $error) {
+            if (!is_array($error)) {
+                continue;
+            }
+            foreach (['code', 'errorCode', 'error_code', 'error', 'message', 'detail'] as $field) {
+                $value = $error[$field] ?? null;
+                if (!is_string($value) && !is_int($value)) {
+                    continue;
+                }
+                $value = (string) $value;
+                if (strlen($value) > 240 || !preg_match('/^[a-zA-Z0-9 _.,!?()-]+$/D', $value)
+                    || preg_match('/[a-zA-Z0-9]{24}|\d{7}|token|password|secret|authorization|basic |bearer |api.key/i', $value)) {
+                    continue;
+                }
+                $details[$field] ??= $value;
+            }
+        }
+        return $details ?: ['format' => 'json_without_safe_error_fields'];
     }
 
     /**
@@ -517,7 +560,7 @@ class LoyaltyEngageApiService
      */
     public function removeItem(string $email, string $sku, int $quantity, ?string $salesChannelId = null): ?int
     {
-        $url = $this->getValidatedApiUrl() . '/api/v1/loyalty/shop/' . urlencode($email) . '/cart/remove';
+        $url = $this->loyaltyCartUrl($email) . '/remove';
         $data = [
             'sku' => $sku,
             'quantity' => $quantity
@@ -546,7 +589,7 @@ class LoyaltyEngageApiService
      */
     public function removeAllItems(string $email, ?string $salesChannelId = null): ?int
     {
-        $url = $this->getValidatedApiUrl() . '/api/v1/loyalty/shop/' . urlencode($email) . '/cart';
+        $url = $this->loyaltyCartUrl($email);
 
         try {
             $response = $this->httpClient->request('DELETE', $url, [
@@ -580,7 +623,7 @@ class LoyaltyEngageApiService
      */
     public function placeOrderWithResponse(string $email, string $orderId, array $products, ?string $salesChannelId = null): array
     {
-        $url = $this->getValidatedApiUrl() . '/api/v1/loyalty/shop/' . urlencode($email) . '/cart/purchase';
+        $url = $this->loyaltyCartUrl($email) . '/purchase';
         $data = [
             'orderId'  => $orderId,
             'products' => $products,
@@ -588,7 +631,6 @@ class LoyaltyEngageApiService
 
         if ($this->getLoggerStatus()) {
             $this->logger->info('LoyaltyEngage: placeOrder request', [
-                'url'     => $url,
                 'orderId' => $orderId,
                 'payload' => $data,
             ]);
@@ -718,7 +760,7 @@ class LoyaltyEngageApiService
             return $this->createSrsVoucher($email, $sku, $salesChannelId);
         }
 
-        $url = $this->getValidatedApiUrl() . '/api/v1/loyalty/shop/' . urlencode($email) . '/cart/buy_discount_code';
+        $url = $this->loyaltyCartUrl($email) . '/buy_discount_code';
         $payload = [
             'sku' => $sku
         ];

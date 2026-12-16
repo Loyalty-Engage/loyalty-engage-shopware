@@ -320,7 +320,8 @@
             <tag name="shopware.rule.definition"/>
         </service>
 
-        <!-- Scheduled Tasks -->
+        <!-- Explicit handles prevent Messenger from inferring the generic ScheduledTask
+             argument of the inherited __invoke. getHandledMessages is for legacy 6.5 only. -->
         <service id="LoyaltyEngage\Scheduled\CartExpiryTask">
             <tag name="shopware.scheduled.task" />
         </service>
@@ -331,7 +332,7 @@
         <service id="LoyaltyEngage\Scheduled\CartExpiryTaskHandler">
             <argument type="service" id="scheduled_task.repository" />
             <argument type="service" id="logger" />
-            <tag name="messenger.message_handler"/>
+            <tag name="messenger.message_handler" handles="LoyaltyEngage\Scheduled\CartExpiryTask"/>
         </service>
 
         <service id="LoyaltyEngage\Scheduled\OrderPlaceTask">
@@ -344,7 +345,7 @@
             <argument type="service" id="LoyaltyEngage\Service\LoyaltyEngageApiService" />
             <argument type="service" id="logger" />
             <argument type="service" id="LoyaltyEngage\Service\DeliveryOutbox" />
-            <tag name="messenger.message_handler"/>
+            <tag name="messenger.message_handler" handles="LoyaltyEngage\Scheduled\OrderPlaceTask"/>
         </service>
     </services>
 </container>

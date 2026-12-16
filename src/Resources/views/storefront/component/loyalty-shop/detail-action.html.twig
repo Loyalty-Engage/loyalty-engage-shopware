@@ -1,0 +1,22 @@
+{% set reward = page.extensions.leDetailReward %}
+<div class="loyalty-cart-button-container mt-2" data-native-loyalty-shop
+     data-state-url="{{ path('frontend.loyaltyshop.state', reward.fromFeed ? {sku: product.productNumber} : {}) }}"
+     data-cart-url="{{ path('frontend.loyaltyshop.cart.add') }}"
+     data-discount-url="{{ path('frontend.loyaltyshop.discount.claim') }}"
+     data-points-name="{{ reward.pointsName }}"
+     data-error-message="{{ 'leShop.error'|trans }}"
+     data-balance-message="{{ 'leShop.balance'|trans }}"
+     data-insufficient-message="{{ 'leShop.insufficient'|trans }}"
+     {% if reward.fromFeed %}hidden data-feed-reward{% endif %}>
+    <div data-loyalty-balance role="status">
+        <a href="{{ path('frontend.account.login.page') }}">{{ 'leShop.login'|trans|sw_sanitize }}</a>
+    </div>
+    <div class="alert d-none" data-loyalty-message role="status" aria-live="polite"></div>
+    <button type="button" class="btn btn-primary w-100" disabled data-loyalty-redeem
+            data-sku="{{ product.productNumber }}" data-available="1"
+            data-type="{{ reward.type }}" data-price="{{ reward.price }}">
+        <span data-action="physical" {% if reward.type != 'physical' %}hidden{% endif %}>{{ 'leShop.redeem'|trans|sw_sanitize }}</span>
+        <span data-action="discount_code" {% if reward.type != 'discount_code' %}hidden{% endif %}>{{ 'leShop.claimDiscount'|trans|sw_sanitize }}</span>
+        (<span data-coin-price>{{ reward.price }}</span> {{ reward.pointsName }})
+    </button>
+</div>

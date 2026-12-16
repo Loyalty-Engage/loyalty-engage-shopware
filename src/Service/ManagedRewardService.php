@@ -36,8 +36,16 @@ class ManagedRewardService
         try {
             $previous = $this->connection->fetchOne('SELECT response FROM le_reward_request WHERE id = :id', ['id' => $key]);
             if ($previous !== false) {
-                return $previous ? json_decode($previous, true, 512, JSON_THROW_ON_ERROR)
-                    : $this->error('Deze aanvraag is al gestart. Controleer de verwerking voordat u opnieuw probeert.');
+                if (!$previous) {
+                    return $this->error('Deze aanvraag is al gestart. Controleer de verwerking voordat u opnieuw probeert.');
+                }
+                $result = json_decode($previous, true, 512, JSON_THROW_ON_ERROR);
+                if ($type === 'physical' && ($result['success'] ?? null) === false) {
+                    $this->logger->warning('LoyaltyEngage: Add to Cart cached rejection (no API request)', [
+                        'salesChannelId' => $context->getSalesChannelId(),
+                    ]);
+                }
+                return $result;
             }
             $product = $this->catalog->find($sku, $context);
             if (!$product) { return $this->error('Deze loyaltybeloning is niet beschikbaar.'); }

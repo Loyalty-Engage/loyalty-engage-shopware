@@ -1,0 +1,10 @@
+{
+    "leShop": {
+        "login": "Melden Sie sich an, um Ihre Punkte einzulösen.",
+        "balance": "Verfügbar:",
+        "redeem": "Punkte einlösen",
+        "claimDiscount": "Rabatt beanspruchen",
+        "insufficient": "Sie haben nicht genug Punkte für diese Prämie.",
+        "error": "Die Anfrage konnte nicht verarbeitet werden. Bitte überprüfen Sie Ihre Prämien."
+    }
+}
