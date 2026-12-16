@@ -466,12 +466,19 @@ class LoyaltyEngageApiService
         ];
     }
 
+    private function loyaltyCartUrl(string $email): string
+    {
+        $identifier = hash('sha256', mb_strtolower(trim($email), 'UTF-8'));
+
+        return $this->getValidatedApiUrl() . '/api/v1/loyalty/shop/' . $identifier . '/cart';
+    }
+
     /**
      * Add a product to the loyalty cart
      */
     public function addToCart(string $email, string $sku, ?string $salesChannelId = null): int
     {
-        $url = $this->getValidatedApiUrl() . '/api/v1/loyalty/shop/' . urlencode($email) . '/cart/add';
+        $url = $this->loyaltyCartUrl($email) . '/add';
         $payload = [
             'sku' => $sku,
             'quantity' => 1
@@ -479,9 +486,7 @@ class LoyaltyEngageApiService
 
         if ($this->getLoggerStatus()) {
             $this->logger->info('LoyaltyEngage: Add to Cart Request', [
-                'url'   => $url,
-                'email' => $email,
-                'sku'   => $sku,
+                'sku' => $sku,
             ]);
         }
 
@@ -517,7 +522,7 @@ class LoyaltyEngageApiService
      */
     public function removeItem(string $email, string $sku, int $quantity, ?string $salesChannelId = null): ?int
     {
-        $url = $this->getValidatedApiUrl() . '/api/v1/loyalty/shop/' . urlencode($email) . '/cart/remove';
+        $url = $this->loyaltyCartUrl($email) . '/remove';
         $data = [
             'sku' => $sku,
             'quantity' => $quantity
@@ -546,7 +551,7 @@ class LoyaltyEngageApiService
      */
     public function removeAllItems(string $email, ?string $salesChannelId = null): ?int
     {
-        $url = $this->getValidatedApiUrl() . '/api/v1/loyalty/shop/' . urlencode($email) . '/cart';
+        $url = $this->loyaltyCartUrl($email);
 
         try {
             $response = $this->httpClient->request('DELETE', $url, [
@@ -580,7 +585,7 @@ class LoyaltyEngageApiService
      */
     public function placeOrderWithResponse(string $email, string $orderId, array $products, ?string $salesChannelId = null): array
     {
-        $url = $this->getValidatedApiUrl() . '/api/v1/loyalty/shop/' . urlencode($email) . '/cart/purchase';
+        $url = $this->loyaltyCartUrl($email) . '/purchase';
         $data = [
             'orderId'  => $orderId,
             'products' => $products,
@@ -588,7 +593,6 @@ class LoyaltyEngageApiService
 
         if ($this->getLoggerStatus()) {
             $this->logger->info('LoyaltyEngage: placeOrder request', [
-                'url'     => $url,
                 'orderId' => $orderId,
                 'payload' => $data,
             ]);
@@ -718,7 +722,7 @@ class LoyaltyEngageApiService
             return $this->createSrsVoucher($email, $sku, $salesChannelId);
         }
 
-        $url = $this->getValidatedApiUrl() . '/api/v1/loyalty/shop/' . urlencode($email) . '/cart/buy_discount_code';
+        $url = $this->loyaltyCartUrl($email) . '/buy_discount_code';
         $payload = [
             'sku' => $sku
         ];

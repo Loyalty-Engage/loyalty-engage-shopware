@@ -1,5 +1,9 @@
 # Loyalty Engage 2.7.5
 
+Direct Loyalty Engage cart requests now identify the customer using the
+SHA256 hash of the trimmed, lowercased email address instead of sending
+the email address in the URL. SRS Bridge requests are unchanged.
+
 The order export and cart expiry handlers now listen only to their own
 scheduled tasks. The legacy order retry query returns at most 50 orders
 per run, limited to today and the previous six calendar days (UTC).
