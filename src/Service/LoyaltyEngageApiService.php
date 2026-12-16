@@ -468,7 +468,9 @@ class LoyaltyEngageApiService
 
     private function loyaltyCartUrl(string $email): string
     {
-        return $this->getValidatedApiUrl() . '/api/v1/loyalty/shop/' . urlencode($email) . '/cart';
+        $identifier = hash('sha256', mb_strtolower(trim($email), 'UTF-8'));
+
+        return $this->getValidatedApiUrl() . '/api/v1/loyalty/shop/' . $identifier . '/cart';
     }
 
     /**

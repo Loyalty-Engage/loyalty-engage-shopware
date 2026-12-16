@@ -5,8 +5,10 @@ filtered error details at ERROR level even when Enable Logging is off.
 Repeated requests that reuse a stored rejection log a warning instead of
 contacting Loyalty Engage again.
 
-Cart requests keep the same customer identifier and product number (SKU)
-as 2.7.4. SRS Bridge requests are unchanged.
+Direct Loyalty Engage cart requests now identify the customer using the
+SHA256 hash of the trimmed, lowercased email address instead of sending
+the email address in the URL. Product numbers (SKUs) and SRS Bridge
+requests are unchanged.
 
 The order export and cart expiry handlers now listen only to their own
 scheduled tasks. The legacy order retry query returns at most 50 orders
