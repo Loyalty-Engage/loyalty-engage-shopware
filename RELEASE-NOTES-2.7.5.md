@@ -1,5 +1,10 @@
 # Loyalty Engage 2.7.5
 
+Failed cart reservations now log the upstream status, SKU, sales channel and
+filtered error details at ERROR level even when Enable Logging is off.
+Repeated requests that reuse a stored rejection log a warning instead of
+contacting Loyalty Engage again.
+
 Direct Loyalty Engage cart requests now identify the customer using the
 SHA256 hash of the trimmed, lowercased email address instead of sending
 the email address in the URL. SRS Bridge requests are unchanged.

@@ -32,6 +32,7 @@ yarn-error.log
 !/tests/voucher-promotion-smoke.php
 !/tests/tracking-regression.cjs
 !/tests/security-smoke.php
+!/tests/cart-reservation-logging.php
 !/tests/listing-category-smoke.php
 !/tests/channel-assortment-http.cjs
 !/tests/delivery-outbox-integration.php
